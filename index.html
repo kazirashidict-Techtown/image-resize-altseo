@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌈 Multi-Platform Image Resizer + SEO Alt Text</title>
+<script src="https://cdn.jsdelivr.net/npm/ml5@0.12.2/dist/ml5.min.js"></script>
+<style>
+body { font-family: Arial; margin:0; padding:0; background:linear-gradient(135deg,#f093fb,#f5576c); min-height:100vh; display:flex; justify-content:center; padding:30px 10px; }
+.container { background:#fff; padding:25px; border-radius:15px; max-width:800px; width:95%; box-shadow:0 10px 25px rgba(0,0,0,0.25);}
+h2{text-align:center;color:#333;margin-bottom:20px;}
+.section {margin:20px 0; display:none; }
+label {display:block;margin-bottom:5px;font-weight:bold;}
+select,input,button {width:100%;padding:12px;margin-bottom:12px;border-radius:8px;border:1px solid #ccc;font-size:14px;box-sizing:border-box;}
+button {cursor:pointer;font-weight:bold;background:linear-gradient(90deg,#ff6a00,#ee0979);color:#fff;border:none;transition:0.3s;}
+button:hover{opacity:0.9;}
+#drop-area{border:2px dashed #aaa; padding:30px; border-radius:10px; text-align:center; color:#555; cursor:pointer; transition:0.3s; }
+#drop-area.dragover{border-color:#4CAF50;background:#f0fff0;}
+#output{display:flex;flex-wrap:wrap;justify-content:center;margin-top:10px;}
+.img-box{margin:10px;text-align:center; max-width:220px;}
+.img-box img{max-width:200px;border:2px solid #ddd;border-radius:8px;margin-bottom:5px;}
+.download-btn{background:#2196F3;color:#fff;border:none;padding:6px 10px;border-radius:5px;cursor:pointer;margin-bottom:5px;}
+.alt-text-box{background:#f0f0f0;padding:5px;font-size:12px;border-radius:5px;word-break:break-word;}
+</style>
+</head>
+<body>
+<div class="container">
+<h2>🌈 Multi-Platform Image Resizer + SEO Alt Text</h2>
+
+<div class="section" id="step1" style="display:block;">
+<label>Step 1: Select Platform</label>
+<select id="platform">
+  <option value="">--Select Platform--</option>
+  <option value="blogger">Blogger</option>
+  <option value="facebook">Facebook</option>
+  <option value="tiktok">TikTok</option>
+  <option value="youtube">YouTube</option>
+</select>
+<button onclick="goStep2()">Next →</button>
+</div>
+
+<div class="section" id="step2">
+<label>Step 2: Select Image Type / Purpose</label>
+<select id="purpose"></select>
+<button onclick="goStep3()">Next →</button>
+</div>
+
+<div class="section" id="step3">
+<label>Step 3: Upload Images</label>
+<div id="drop-area">Drag & Drop Images Here or Click to Select
+<input type="file" id="fileElem" multiple style="display:none;">
+</div>
+</div>
+
+<div id="output"></div>
+</div>
+
+<script>
+const platformSelect=document.getElementById('platform');
+const purposeSelect=document.getElementById('purpose');
+const fileElem=document.getElementById('fileElem');
+const dropArea=document.getElementById('drop-area');
+const output=document.getElementById('output');
+const step1=document.getElementById('step1');
+const step2=document.getElementById('step2');
+const step3=document.getElementById('step3');
+
+const platformPurposes = {
+  blogger: [
+    {name:'Thumbnail (16:9)', value:'thumbnail|16/9'},
+    {name:'Feature/Description (4:3)', value:'feature|4/3'},
+    {name:'End/Wrap-up (16:9)', value:'end|16/9'},
+    {name:'Inline/Square (1:1)', value:'inline|1/1'}
+  ],
+  facebook: [
+    {name:'Post / Thumbnail (1.91:1)', value:'post|1.91/1'},
+    {name:'Video / Inline (16:9)', value:'video|16/9'}
+  ],
+  tiktok: [
+    {name:'Thumbnail/Video Cover (9:16)', value:'cover|9/16'}
+  ],
+  youtube: [
+    {name:'Thumbnail (16:9)', value:'thumbnail|16/9'}
+  ]
+};
+
+// Navigation
+function goStep2(){
+  if(!platformSelect.value) return alert('Select a platform first!');
+  purposeSelect.innerHTML='';
+  platformPurposes[platformSelect.value].forEach(p=>{
+    const opt=document.createElement('option'); opt.value=p.value; opt.text=p.name; purposeSelect.add(opt);
+  });
+  step1.style.display='none'; step2.style.display='block';
+}
+function goStep3(){
+  if(!purposeSelect.value) return alert('Select a purpose first!');
+  step2.style.display='none'; step3.style.display='block';
+}
+
+// Drag & drop
+dropArea.addEventListener('click',()=>fileElem.click());
+dropArea.addEventListener('dragover',e=>{e.preventDefault(); dropArea.classList.add('dragover');});
+dropArea.addEventListener('dragleave',e=>{dropArea.classList.remove('dragover');});
+dropArea.addEventListener('drop',e=>{e.preventDefault(); dropArea.classList.remove('dragover'); handleFiles(e.dataTransfer.files);});
+fileElem.addEventListener('change',()=>handleFiles(fileElem.files));
+function handleFiles(files){ processImages(files); }
+
+// ML5.js Alt Text
+const classifierPromise = ml5.imageClassifier('MobileNet');
+
+async function getAltTextML5(imgEl){
+  const classifier = await classifierPromise;
+  const results = await classifier.classify(imgEl);
+  return results.slice(0,3).map(r=>r.label).join(", ") + " - SEO optimized";
+}
+
+async function processImages(files=null){
+  if(!files) files=fileElem.files; if(!files.length) return alert('Select files first!');
+  const [purposeName, ratioStr] = purposeSelect.value.split('|');
+  const ratioParts = ratioStr.split('/'); const ratio = parseFloat(ratioParts[0])/parseFloat(ratioParts[1]);
+  const platform=platformSelect.value; output.innerHTML='';
+
+  for(let index=0; index<files.length; index++){
+    const file = files[index]; const reader=new FileReader();
+    reader.onload=async e=>{
+      const img=new Image(); img.onload=async ()=>{
+        let w=img.width,h=img.height,newW=w,newH=h;
+        if(w/h>ratio){ newW=h*ratio;} else { newH=w/ratio;}
+        const canvas=document.createElement('canvas'); canvas.width=newW; canvas.height=newH;
+        const ctx=canvas.getContext('2d');
+        ctx.drawImage(img,(w-newW)/2,(h-newH)/2,newW,newH,0,0,newW,newH);
+
+        let ext=file.name.split('.').pop().toLowerCase(); let quality=0.9;
+        if(platform==='blogger'){ ext='png'; quality=1;} else { ext='jpg'; }
+
+        let dataURL;
+        if(ext==='png') dataURL=canvas.toDataURL('image/png');
+        else dataURL=canvas.toDataURL('image/jpeg',quality);
+
+        const previewImg = new Image(); previewImg.src = dataURL;
+        const altText = await getAltTextML5(previewImg);
+
+        const box=document.createElement('div'); box.className='img-box';
+        const preview=document.createElement('img'); preview.src=dataURL; preview.alt=altText; box.appendChild(preview);
+
+        const altBox=document.createElement('div'); altBox.className='alt-text-box'; altBox.innerText = "Alt Text: " + altText; box.appendChild(altBox);
+
+        // Download + auto-copy alt text
+        const linkBtn=document.createElement('button');
+        linkBtn.className='download-btn';
+        linkBtn.innerText='Download';
+        linkBtn.onclick=()=>copyAltAndDownload(dataURL,file.name,altText);
+        box.appendChild(linkBtn);
+
+        const hiddenSEOImg=document.createElement('img'); hiddenSEOImg.src=dataURL; hiddenSEOImg.alt=altText; hiddenSEOImg.style.display='none'; document.body.appendChild(hiddenSEOImg);
+
+        output.appendChild(box);
+      }; img.src=e.target.result;
+    }; reader.readAsDataURL(file);
+  }
+}
+
+function copyAltAndDownload(dataURL, filename, altText){
+    navigator.clipboard.writeText(altText).then(()=>{
+        alert("Alt text copied to clipboard! Paste in Blogger alt text for SEO.");
+    });
+    const link = document.createElement('a'); link.href=dataURL; link.download=filename; document.body.appendChild(link); link.click(); document.body.removeChild(link);
+}
+</script>
+</body>
+</html>
